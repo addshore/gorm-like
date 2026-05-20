@@ -10,6 +10,51 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestLikeCastType(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		dialect  string
+		expected string
+	}{
+		"mysql uses char": {
+			dialect:  "mysql",
+			expected: "CHAR",
+		},
+		"mariadb uses char": {
+			dialect:  "mariadb",
+			expected: "CHAR",
+		},
+		"case-insensitive mysql": {
+			dialect:  "MySQL",
+			expected: "CHAR",
+		},
+		"postgres defaults to varchar": {
+			dialect:  "postgres",
+			expected: "VARCHAR",
+		},
+		"sqlite defaults to varchar": {
+			dialect:  "sqlite",
+			expected: "VARCHAR",
+		},
+	}
+
+	for name, testData := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, testData.expected, likeCastType(testData.dialect))
+		})
+	}
+}
+
+func TestLikeCondition(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "CAST(type as CHAR) LIKE ?", likeCondition("mysql", "type"))
+	assert.Equal(t, "CAST(type as VARCHAR) LIKE ?", likeCondition("postgres", "type"))
+}
+
 //nolint:maintidx // Acceptable
 func TestGormLike_Initialize_TriggersLikingCorrectly(t *testing.T) {
 	t.Parallel()

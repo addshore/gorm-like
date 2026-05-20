@@ -10,6 +10,19 @@ import (
 
 const tagName = "gormlike"
 
+func likeCastType(dialect string) string {
+	switch strings.ToLower(dialect) {
+	case "mysql", "mariadb":
+		return "CHAR"
+	default:
+		return "VARCHAR"
+	}
+}
+
+func likeCondition(dialect, column string) string {
+	return fmt.Sprintf("CAST(%s as %s) LIKE ?", column, likeCastType(dialect))
+}
+
 //nolint:gocognit,cyclop // is a complex, recursive function
 func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expression) []clause.Expression {
 	for index, cond := range expressions {
@@ -55,7 +68,7 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 				continue
 			}
 
-			condition := fmt.Sprintf("CAST(%s as varchar) LIKE ?", column.Name)
+			condition := likeCondition(db.Dialector.Name(), column.Name)
 
 			if d.replaceCharacter != "" {
 				value = strings.ReplaceAll(value, d.replaceCharacter, "%")
@@ -99,7 +112,7 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 
 				// If there are no % AND there aren't only replaceable characters, just skip it because it's a normal query
 				if strings.Contains(value, "%") || (d.replaceCharacter != "" && strings.Contains(value, d.replaceCharacter)) {
-					condition = fmt.Sprintf("CAST(%s as varchar) LIKE ?", column.Name)
+					condition = likeCondition(db.Dialector.Name(), column.Name)
 
 					if d.replaceCharacter != "" {
 						value = strings.ReplaceAll(value, d.replaceCharacter, "%")
