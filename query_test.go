@@ -1,6 +1,7 @@
 package gormlike
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 func TestLikeCastType(t *testing.T) {
@@ -51,8 +53,13 @@ func TestLikeCastType(t *testing.T) {
 func TestLikeCondition(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "CAST(type as CHAR) LIKE ?", likeCondition("mysql", "type"))
-	assert.Equal(t, "CAST(type as VARCHAR) LIKE ?", likeCondition("postgres", "type"))
+	assert.Equal(t, "type LIKE ?", likeCondition("mysql", "type", &schema.Field{DataType: schema.String}))
+	assert.Equal(t, "type LIKE ?", likeCondition("mysql", "type", &schema.Field{DataType: schema.DataType("varchar(512)")}))
+	assert.Equal(t, "type LIKE ?", likeCondition("mysql", "type", &schema.Field{GORMDataType: schema.String}))
+	assert.Equal(t, "type LIKE ?", likeCondition("mysql", "type", &schema.Field{FieldType: reflect.TypeOf((*string)(nil))}))
+	assert.Equal(t, "CAST(type as CHAR) LIKE ?", likeCondition("mysql", "type", &schema.Field{DataType: schema.Int}))
+	assert.Equal(t, "CAST(type as VARCHAR) LIKE ?", likeCondition("postgres", "type", &schema.Field{DataType: schema.Int}))
+	assert.Equal(t, "CAST(type as VARCHAR) LIKE ?", likeCondition("postgres", "type", nil))
 }
 
 //nolint:maintidx // Acceptable

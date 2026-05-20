@@ -2,10 +2,12 @@ package gormlike
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
 
 const tagName = "gormlike"
@@ -19,7 +21,59 @@ func likeCastType(dialect string) string {
 	}
 }
 
-func likeCondition(dialect, column string) string {
+func isStringDataType(value string) bool {
+	lowerValue := strings.ToLower(strings.TrimSpace(value))
+
+	switch {
+	case lowerValue == "string":
+		return true
+	case strings.HasPrefix(lowerValue, "varchar"):
+		return true
+	case strings.HasPrefix(lowerValue, "char"):
+		return true
+	case strings.HasPrefix(lowerValue, "nvarchar"):
+		return true
+	case strings.HasPrefix(lowerValue, "nchar"):
+		return true
+	case strings.HasPrefix(lowerValue, "text"):
+		return true
+	case strings.HasSuffix(lowerValue, "text"):
+		return true
+	default:
+		return false
+	}
+}
+
+func isStringField(field *schema.Field) bool {
+	if field == nil {
+		return false
+	}
+
+	if field.DataType == schema.String || field.GORMDataType == schema.String {
+		return true
+	}
+
+	if isStringDataType(string(field.DataType)) || isStringDataType(string(field.GORMDataType)) {
+		return true
+	}
+
+	fieldType := field.FieldType
+	if fieldType == nil {
+		return false
+	}
+
+	for fieldType.Kind() == reflect.Ptr {
+		fieldType = fieldType.Elem()
+	}
+
+	return fieldType.Kind() == reflect.String
+}
+
+func likeCondition(dialect, column string, field *schema.Field) string {
+	if isStringField(field) {
+		return fmt.Sprintf("%s LIKE ?", column)
+	}
+
 	return fmt.Sprintf("CAST(%s as %s) LIKE ?", column, likeCastType(dialect))
 }
 
@@ -43,8 +97,9 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 
 			// Get the `gormlike` value
 			var tagValue string
-			dbField, ok := db.Statement.Schema.FieldsByDBName[column.Name]
-			if ok {
+			var dbField *schema.Field
+			if field, ok := db.Statement.Schema.FieldsByDBName[column.Name]; ok {
+				dbField = field
 				tagValue = dbField.Tag.Get(tagName)
 			}
 
@@ -68,7 +123,7 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 				continue
 			}
 
-			condition := likeCondition(db.Dialector.Name(), column.Name)
+			condition := likeCondition(db.Dialector.Name(), column.Name, dbField)
 
 			if d.replaceCharacter != "" {
 				value = strings.ReplaceAll(value, d.replaceCharacter, "%")
@@ -83,8 +138,9 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 
 			// Get the `gormlike` value
 			var tagValue string
-			dbField, ok := db.Statement.Schema.FieldsByDBName[column.Name]
-			if ok {
+			var dbField *schema.Field
+			if field, ok := db.Statement.Schema.FieldsByDBName[column.Name]; ok {
+				dbField = field
 				tagValue = dbField.Tag.Get(tagName)
 			}
 
@@ -112,7 +168,7 @@ func (d *gormLike) replaceExpressions(db *gorm.DB, expressions []clause.Expressi
 
 				// If there are no % AND there aren't only replaceable characters, just skip it because it's a normal query
 				if strings.Contains(value, "%") || (d.replaceCharacter != "" && strings.Contains(value, d.replaceCharacter)) {
-					condition = likeCondition(db.Dialector.Name(), column.Name)
+					condition = likeCondition(db.Dialector.Name(), column.Name, dbField)
 
 					if d.replaceCharacter != "" {
 						value = strings.ReplaceAll(value, d.replaceCharacter, "%")
